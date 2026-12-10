@@ -1,0 +1,240 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Keep track of the birds you have photographed, with a favourite shot for every species.">
+<title>Bird Collection</title>
+<link rel="stylesheet" href="styles.css?v=10">
+</head>
+<body>
+<header class="app-header">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>
+    </span>
+    <div>
+      <h1>Bird Collection</h1>
+      <p class="tagline">Every bird you have photographed, with your best shot for each species.</p>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-ghost" id="exportBtn" type="button">Export</button>
+    <button class="btn btn-ghost" id="importBtn" type="button">Import</button>
+    <input type="file" id="importInput" accept="application/json,.json" hidden>
+    <button class="btn btn-ghost hidden" id="openFolderBtn" type="button">Library folder</button>
+    <button class="btn btn-ghost" id="batchBtn" type="button">Batch import</button>
+    <input type="file" id="batchFilesInput" accept="image/*" multiple hidden>
+    <input type="file" id="batchFolderInput" accept="image/*" webkitdirectory multiple hidden>
+    <button class="btn btn-primary" id="addBtn" type="button">+ Add bird</button>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="Views">
+  <button class="tab active" type="button" data-view="collection">Collection</button>
+  <button class="tab" type="button" data-view="overview">Overview</button>
+</nav>
+
+<main>
+  <section id="collectionView" class="view" aria-label="Collection">
+    <div class="toolbar">
+      <div class="search-wrap">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+        <input id="searchInput" type="search" placeholder="Search species, place or notes" autocomplete="off" aria-label="Search">
+      </div>
+      <span id="collectionCount" class="count"></span>
+    </div>
+    <div id="birdGrid" class="grid"></div>
+    <div id="emptyCollection" class="empty hidden"></div>
+  </section>
+
+  <section id="overviewView" class="view hidden" aria-label="Overview">
+    <div id="overviewSummary" class="overview-summary"></div>
+    <div id="overviewGrid" class="overview-grid"></div>
+    <div id="emptyOverview" class="empty hidden"></div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="modalTitle">Add a bird</h2>
+      <button type="button" class="icon-btn" id="closeModal" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </div>
+    <form id="birdForm">
+      <div class="photo-picker">
+        <div class="photo-drop" id="photoDrop" role="button" tabindex="0" aria-label="Choose a photo">
+          <span class="photo-hint">
+            <span class="hint-icon">
+              <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.7l1.3-2h7l1.3 2h1.7A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.5" r="3.3"/></svg>
+            </span>
+            Click or drop a photo here
+          </span>
+        </div>
+        <input type="file" id="photoInput" accept="image/*" hidden>
+      </div>
+      <p class="form-hint">Your original is saved untouched. The app shows a smaller copy for speed.</p>
+      <label>
+        Species name
+        <input id="speciesInput" list="speciesList" placeholder="e.g. European Robin" required autocomplete="off">
+        <datalist id="speciesList"></datalist>
+      </label>
+      <div class="row">
+        <label>
+          Date photographed
+          <input id="dateInput" type="date">
+        </label>
+        <label>
+          Location
+          <input id="locationInput" placeholder="e.g. Riverside park">
+        </label>
+      </div>
+      <label>
+        Notes
+        <textarea id="notesInput" rows="2" placeholder="Field marks, weather, behaviour..."></textarea>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="favInput">
+        Set as my favourite photograph for this species
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="cancelBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="saveBtn">Save bird</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="viewer" class="viewer hidden" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+  <div class="viewer-card">
+    <div class="viewer-head">
+      <div class="viewer-text">
+        <h2 id="viewerTitle"></h2>
+        <p id="viewerMeta" class="viewer-meta"></p>
+      </div>
+      <div class="viewer-actions">
+        <a id="downloadOriginal" class="btn btn-ghost" download aria-disabled="true">Download original</a>
+        <button type="button" class="icon-btn" id="closeViewer" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="viewer-media">
+      <img id="viewerImg" alt="">
+      <div class="zoom-controls" id="viewerZoom">
+        <button type="button" class="zoom-btn" id="viewerZoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+        <button type="button" class="zoom-text" id="viewerZoomFit" title="Fit to screen">Fit</button>
+        <button type="button" class="zoom-pct" id="viewerZoomReset" title="Show at 100%">100%</button>
+        <button type="button" class="zoom-btn" id="viewerZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="batchModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="batchTitle">
+  <div class="modal-card batch-card">
+    <div class="modal-head">
+      <div class="modal-head-text">
+        <h2 id="batchTitle">Batch import</h2>
+        <p id="batchSub" class="batch-sub">Select photos or a folder, then confirm details for each.</p>
+      </div>
+      <button type="button" class="icon-btn" id="closeBatch" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div id="batchPicker" class="batch-picker">
+      <div id="batchDrop" class="batch-drop">
+        <span class="hint-icon">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.7l1.3-2h7l1.3 2h1.7A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/><circle cx="12" cy="12.5" r="3.3"/></svg>
+        </span>
+        <strong>Drop photos here</strong>
+        <span class="batch-drop-sub">Choose many photos at once, or pick an entire folder.</span>
+        <div class="batch-pick-actions">
+          <button type="button" class="btn btn-primary" id="pickFilesBtn">Choose photos</button>
+          <button type="button" class="btn btn-ghost" id="pickFolderBtn">Choose folder</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="batchEditor" class="batch-editor hidden">
+      <div class="batch-toolbar">
+        <div class="batch-apply">
+          <input id="batchSpeciesAll" list="speciesList" placeholder="Species for all remaining" autocomplete="off" aria-label="Species for all remaining photos">
+          <button type="button" class="btn btn-primary btn-small" id="applyAllBtn">Apply to all remaining</button>
+        </div>
+        <div class="batch-apply">
+          <input id="batchLocationAll" placeholder="Location for all remaining" autocomplete="off" aria-label="Location for all remaining photos">
+          <button type="button" class="btn btn-ghost btn-small" id="applyLocationAllBtn">Apply location</button>
+        </div>
+        <div class="batch-tools">
+          <button type="button" class="btn btn-ghost btn-small" id="batchAddFilesBtn">Add files</button>
+          <button type="button" class="btn btn-ghost btn-small" id="batchAddFolderBtn">Add folder</button>
+        </div>
+        <span id="batchCount" class="count"></span>
+      </div>
+      <div id="batchChips" class="chips hidden"></div>
+
+      <div class="batch-stage">
+        <div class="batch-photo">
+          <img id="batchPreviewImg" alt="">
+          <div class="zoom-controls" id="batchZoom">
+            <button type="button" class="zoom-btn" id="batchZoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+            <button type="button" class="zoom-text" id="batchZoomFit" title="Fit to screen">Fit</button>
+            <button type="button" class="zoom-pct" id="batchZoomReset" title="Show at 100%">100%</button>
+            <button type="button" class="zoom-btn" id="batchZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+          </div>
+          <div class="batch-photo-bar">
+            <span id="batchProgress" class="batch-progress"></span>
+            <span id="batchFileName" class="batch-filename"></span>
+          </div>
+        </div>
+
+        <div class="batch-form" id="batchForm">
+          <div class="batch-form-head">
+            <h3>Photo details</h3>
+            <span id="batchFormSub" class="batch-form-sub"></span>
+          </div>
+          <label>
+            Species
+            <input id="batchSpeciesInput" list="speciesList" placeholder="Species name" autocomplete="off">
+          </label>
+          <p id="batchError" class="form-error hidden">Please enter a species for this photo.</p>
+          <div class="row">
+            <label>
+              Date photographed
+              <input id="batchDateInput" type="date">
+            </label>
+            <label>
+              Location
+              <input id="batchLocationInput" placeholder="Location">
+            </label>
+          </div>
+          <label>
+            Notes
+            <textarea id="batchNotesInput" rows="2" placeholder="Field marks, weather, behaviour..."></textarea>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="batchFavInput">
+            Set as favourite for this species
+          </label>
+          <div class="batch-form-actions">
+            <button type="button" class="btn btn-ghost" id="batchSkipBtn">Skip</button>
+            <button type="button" class="btn btn-primary" id="batchSaveNextBtn">Save &amp; next</button>
+          </div>
+          <p class="form-hint">Ctrl+Enter saves this photo and loads the next one.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js?v=10"></script>
+</body>
+</html>
+
+
+
+

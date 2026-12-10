@@ -1,0 +1,13 @@
+{
+  "name": "bird-collection",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A local desktop app to catalogue photographed birds by species.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.6.1"
+  }
+}
