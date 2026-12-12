@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Keep track of the birds you have photographed, with a favourite shot for every species.">
 <title>Bird Collection</title>
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <header class="app-header">
@@ -24,8 +24,8 @@
     <input type="file" id="importInput" accept="application/json,.json" hidden>
     <button class="btn btn-ghost hidden" id="openFolderBtn" type="button">Library folder</button>
     <button class="btn btn-ghost" id="batchBtn" type="button">Batch import</button>
-    <input type="file" id="batchFilesInput" accept="image/*" multiple hidden>
-    <input type="file" id="batchFolderInput" accept="image/*" webkitdirectory multiple hidden>
+    <input type="file" id="batchFilesInput" accept="image/*,.cr2,.cr3,.crw,.nef,.arw,.dng,.raf,.orf,.rw2,.pef,.srw" multiple hidden>
+    <input type="file" id="batchFolderInput" accept="image/*,.cr2,.cr3,.crw,.nef,.arw,.dng,.raf,.orf,.rw2,.pef,.srw" webkitdirectory multiple hidden>
     <button class="btn btn-primary" id="addBtn" type="button">+ Add bird</button>
   </div>
 </header>
@@ -73,7 +73,7 @@
             Click or drop a photo here
           </span>
         </div>
-        <input type="file" id="photoInput" accept="image/*" hidden>
+        <input type="file" id="photoInput" accept="image/*,.cr2,.cr3,.crw,.nef,.arw,.dng,.raf,.orf,.rw2,.pef,.srw" hidden>
       </div>
       <p class="form-hint">Your original is saved untouched. The app shows a smaller copy for speed.</p>
       <label>
@@ -231,7 +231,7 @@
   </div>
 </div>
 
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
 

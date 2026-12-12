@@ -810,13 +810,16 @@ function compressImage(file, maxDim, quality) {
 
 async function handlePhoto(file) {
   try {
-    const thumb = await compressImage(file);
+    const source = isRawFile(file) ? await extractRawPreview(file) : file;
+    const thumb = await compressImage(source);
     pendingPhoto = thumb;
     pendingOriginalFile = file;
     showPreview(thumb);
   } catch (err) {
     console.error(err);
-    alert('Sorry, that image could not be read.');
+    alert(isRawFile(file)
+      ? 'Sorry, no preview could be read from that RAW file.'
+      : 'Sorry, that image could not be read.');
   }
 }
 
@@ -884,12 +887,18 @@ async function openViewer(id) {
   try {
     const blob = await storeGetOriginal(id);
     if (token !== viewerToken) return;
+    const rawOriginal = isRawFile({ name: bird.fileName, type: bird.fileType });
     let src = null;
     let meta = baseMeta;
     if (blob) {
       viewerUrl = URL.createObjectURL(blob);
-      src = viewerUrl;
-      meta = [baseMeta, formatBytes(blob.size), 'original'].filter(Boolean).join(' · ');
+      if (rawOriginal && bird.photo) {
+        src = bird.photo;
+        meta = [baseMeta, formatBytes(blob.size), 'raw · showing preview'].filter(Boolean).join(' · ');
+      } else {
+        src = viewerUrl;
+        meta = [baseMeta, formatBytes(blob.size), 'original'].filter(Boolean).join(' · ');
+      }
     } else if (bird.photo) {
       src = bird.photo;
       meta = [baseMeta, 'compressed copy (original unavailable)'].filter(Boolean).join(' · ');
@@ -897,7 +906,7 @@ async function openViewer(id) {
     els.viewerMeta.textContent = meta;
     if (src) {
       els.viewerImg.src = src;
-      els.downloadOriginal.href = src;
+      els.downloadOriginal.href = viewerUrl || src;
       els.downloadOriginal.download = bird.fileName || (bird.species.replace(/[^\w\-]+/g, '-') + '.jpg');
       els.downloadOriginal.removeAttribute('aria-disabled');
     }
@@ -972,12 +981,42 @@ function exifDate(value) {
   return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
 }
 
+function readExifDateFromTiff(view, tiff, len, little) {
+  if (tiff + 8 > len || view.getUint16(tiff + 2, little) !== 0x2a) return '';
+  const ifd0 = tiff + view.getUint32(tiff + 4, little);
+  const entries = readTiffIfd(view, ifd0, len, little);
+  if (!entries) return '';
+  const exifEntry = entries.find(e => e.tag === 0x8769);
+  if (exifEntry) {
+    const exifIfd = tiff + view.getUint32(exifEntry.fieldOffset, little);
+    const exifEntries = readTiffIfd(view, exifIfd, len, little);
+    if (exifEntries) {
+      const dt = exifEntries.find(e => e.tag === 0x9003) || exifEntries.find(e => e.tag === 0x9004);
+      if (dt) {
+        const d = exifDate(readAsciiEntry(view, tiff, dt, len, little));
+        if (d) return d;
+      }
+    }
+  }
+  const dt0 = entries.find(e => e.tag === 0x0132);
+  if (dt0) {
+    const d = exifDate(readAsciiEntry(view, tiff, dt0, len, little));
+    if (d) return d;
+  }
+  return '';
+}
+
 async function readExifDate(file) {
   try {
     const buffer = await file.slice(0, 262144).arrayBuffer();
     const view = new DataView(buffer);
     const len = buffer.byteLength;
-    if (len < 4 || view.getUint16(0) !== 0xffd8) return '';
+    if (len < 8) return '';
+    const first = view.getUint16(0);
+    if (first === 0x4949 || first === 0x4d4d) {
+      return readExifDateFromTiff(view, 0, len, first === 0x4949);
+    }
+    if (first !== 0xffd8) return '';
     let offset = 2;
     while (offset + 4 <= len) {
       if (view.getUint8(offset) !== 0xff) {
@@ -998,34 +1037,13 @@ async function readExifDate(file) {
       if (size < 2) break;
       if (marker === 0xe1 && offset + 10 <= len && readAscii(view, offset + 4, 4, len) === 'Exif') {
         const tiff = offset + 10;
-        if (tiff + 8 <= len) {
-          const endian = view.getUint16(tiff);
-          let little = null;
-          if (endian === 0x4949) little = true;
-          else if (endian === 0x4d4d) little = false;
-          if (little !== null && view.getUint16(tiff + 2, little) === 0x2a) {
-            const ifd0 = tiff + view.getUint32(tiff + 4, little);
-            const entries = readTiffIfd(view, ifd0, len, little);
-            if (entries) {
-              const exifEntry = entries.find(e => e.tag === 0x8769);
-              if (exifEntry) {
-                const exifIfd = tiff + view.getUint32(exifEntry.fieldOffset, little);
-                const exifEntries = readTiffIfd(view, exifIfd, len, little);
-                if (exifEntries) {
-                  const dt = exifEntries.find(e => e.tag === 0x9003) || exifEntries.find(e => e.tag === 0x9004);
-                  if (dt) {
-                    const d = exifDate(readAsciiEntry(view, tiff, dt, len, little));
-                    if (d) return d;
-                  }
-                }
-              }
-              const dt0 = entries.find(e => e.tag === 0x0132);
-              if (dt0) {
-                const d = exifDate(readAsciiEntry(view, tiff, dt0, len, little));
-                if (d) return d;
-              }
-            }
-          }
+        const endian = view.getUint16(tiff);
+        let little = null;
+        if (endian === 0x4949) little = true;
+        else if (endian === 0x4d4d) little = false;
+        if (little !== null) {
+          const d = readExifDateFromTiff(view, tiff, len, little);
+          if (d) return d;
         }
       }
       offset += 2 + size;
@@ -1036,7 +1054,91 @@ async function readExifDate(file) {
   return '';
 }
 
+const RAW_EXTENSIONS = /\.(cr2|cr3|crw|nef|arw|dng|raf|orf|rw2|pef|srw|raw)$/i;
+
+function isRawFile(file) {
+  if (!file) return false;
+  const name = file.name || file.fileName || '';
+  const type = file.type || file.fileType || '';
+  return RAW_EXTENSIONS.test(name) || /(x-canon-cr[23]|x-adobe-dng|image\/raw)/i.test(type);
+}
+
+function findJpegEnd(bytes, start) {
+  const len = bytes.length;
+  let i = start + 2;
+  let sawFrame = false;
+  while (i + 1 < len) {
+    if (bytes[i] !== 0xff) {
+      i++;
+      continue;
+    }
+    const marker = bytes[i + 1];
+    if (marker === 0xff) {
+      i++;
+      continue;
+    }
+    if (marker === 0xd8) return -1;
+    if (marker === 0xd9) return sawFrame ? i + 2 : -1;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      i += 2;
+      continue;
+    }
+    if (i + 3 >= len) return -1;
+    const size = (bytes[i + 2] << 8) | bytes[i + 3];
+    if (size < 2) return -1;
+    if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) sawFrame = true;
+    if (marker === 0xda) {
+      let j = i + 2 + size;
+      while (j + 1 < len) {
+        if (bytes[j] !== 0xff) {
+          j++;
+          continue;
+        }
+        const next = bytes[j + 1];
+        if (next === 0xd9) return j + 2;
+        if (next === 0x00) {
+          j += 2;
+          continue;
+        }
+        if (next >= 0xd0 && next <= 0xd7) {
+          j += 2;
+          continue;
+        }
+        break;
+      }
+      if (j + 1 >= len) return -1;
+      i = j;
+      continue;
+    }
+    i += 2 + size;
+  }
+  return -1;
+}
+
+function findLargestJpeg(bytes) {
+  const len = bytes.length;
+  let best = null;
+  for (let i = 0; i + 3 < len; i++) {
+    if (bytes[i] !== 0xff || bytes[i + 1] !== 0xd8 || bytes[i + 2] !== 0xff) continue;
+    const end = findJpegEnd(bytes, i);
+    if (end <= i) continue;
+    const size = end - i;
+    if (size < 1024) continue;
+    if (!best || size > best.size) best = { start: i, end, size };
+  }
+  return best;
+}
+
+async function extractRawPreview(file) {
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const found = findLargestJpeg(bytes);
+  if (!found) throw new Error('No embedded JPEG preview found in ' + (file.name || 'RAW file'));
+  return new Blob([bytes.subarray(found.start, found.end)], { type: 'image/jpeg' });
+}
+
 function isImageFile(file) {
+  if (isRawFile(file)) return true;
   return (file.type && file.type.startsWith('image/')) ||
     /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif|tiff?)$/i.test(file.name || '');
 }
@@ -1119,17 +1221,38 @@ async function addBatchFiles(fileList) {
   const hadItems = batchItems.length > 0;
   const bulkSpecies = els.batchSpeciesAll.value.trim();
   const bulkLocation = els.batchLocationAll.value.trim();
-  const items = files.map(file => ({
-    key: 'b' + (++batchKey),
-    file,
-    url: URL.createObjectURL(file),
-    species: bulkSpecies,
-    date: fileDate(file),
-    dateTouched: false,
-    location: bulkLocation,
-    notes: '',
-    favourite: false,
-  }));
+  const items = [];
+  let failed = 0;
+  for (const file of files) {
+    let source = file;
+    let previewBlob = null;
+    if (isRawFile(file)) {
+      try {
+        previewBlob = await extractRawPreview(file);
+        source = previewBlob;
+      } catch (err) {
+        console.warn('Could not read a RAW preview.', file.name, err);
+        failed++;
+        continue;
+      }
+    }
+    items.push({
+      key: 'b' + (++batchKey),
+      file,
+      previewBlob,
+      url: URL.createObjectURL(source),
+      species: bulkSpecies,
+      date: fileDate(file),
+      dateTouched: false,
+      location: bulkLocation,
+      notes: '',
+      favourite: false,
+    });
+  }
+  if (failed) {
+    alert(failed + ' RAW file' + (failed === 1 ? '' : 's') + ' had no readable preview and were skipped.');
+  }
+  if (!items.length) return;
   batchItems.push(...items);
   batchTotal += items.length;
   if (!hadItems) {
@@ -1275,7 +1398,7 @@ async function saveCurrentAndNext() {
   setBatchBusy(true);
   els.batchSaveNextBtn.textContent = 'Saving...';
   try {
-    const thumb = await compressImage(item.file);
+    const thumb = await compressImage(item.previewBlob || item.file);
     const id = uid();
     await storePutOriginal(id, item.file);
     const bird = {
@@ -1573,7 +1696,7 @@ els.photoDrop.addEventListener('dragover', e => e.preventDefault());
 els.photoDrop.addEventListener('drop', e => {
   e.preventDefault();
   const file = e.dataTransfer.files && e.dataTransfer.files[0];
-  if (file && file.type.startsWith('image/')) handlePhoto(file);
+  if (file && isImageFile(file)) handlePhoto(file);
 });
 
 els.birdForm.addEventListener('submit', handleSubmit);
